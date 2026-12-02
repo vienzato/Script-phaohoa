@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
 
 if getgenv().NoHoldMenuLoaded then
     warn("Menu đã mở sẵn!")
@@ -22,7 +23,7 @@ local IsEnabled = false
 local LastClickTime = 0
 local Cooldown = 0.5
 local OriginalHoldDurations = {}
-local AddedConn = nil
+local Connections = {}
 
 local function setHold(prompt, enabled)
     if not prompt or not prompt:IsA("ProximityPrompt") then return end
@@ -31,7 +32,10 @@ local function setHold(prompt, enabled)
         if OriginalHoldDurations[prompt] == nil then
             OriginalHoldDurations[prompt] = prompt.HoldDuration
         end
-        prompt.HoldDuration = 0
+        pcall(function()
+            prompt.HoldDuration = 0
+            prompt.MaxActivationDistance = math.max(prompt.MaxActivationDistance, 15)
+        end)
     else
         if OriginalHoldDurations[prompt] ~= nil then
             pcall(function()
@@ -41,26 +45,49 @@ local function setHold(prompt, enabled)
     end
 end
 
-local function applyAll(enabled)
-    for _, desc in ipairs(Workspace:GetDescendants()) do
+local function scanContainer(container, enabled)
+    if not container then return end
+    for _, desc in ipairs(container:GetDescendants()) do
         if desc:IsA("ProximityPrompt") then
             setHold(desc, enabled)
         end
     end
+end
+
+local function clearConnections()
+    for _, conn in ipairs(Connections) do
+        pcall(function()
+            conn:Disconnect()
+        end)
+    end
+    table.clear(Connections)
+end
+
+local function applyAll(enabled)
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+
+    scanContainer(Workspace, enabled)
+    scanContainer(playerGui, enabled)
+
+    clearConnections()
 
     if enabled then
-        if AddedConn then AddedConn:Disconnect() end
-        AddedConn = Workspace.DescendantAdded:Connect(function(desc)
+        table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
             if IsEnabled and desc:IsA("ProximityPrompt") then
                 task.wait()
                 setHold(desc, true)
             end
-        end)
-    else
-        if AddedConn then
-            AddedConn:Disconnect()
-            AddedConn = nil
+        end))
+
+        if playerGui then
+            table.insert(Connections, playerGui.DescendantAdded:Connect(function(desc)
+                if IsEnabled and desc:IsA("ProximityPrompt") then
+                    task.wait()
+                    setHold(desc, true)
+                end
+            end))
         end
+    else
         for prompt, _ in pairs(OriginalHoldDurations) do
             if not prompt or not prompt.Parent then
                 OriginalHoldDurations[prompt] = nil
@@ -88,7 +115,7 @@ MainTab:CreateButton({
 
         Rayfield:Notify({
             Title = IsEnabled and "ĐÃ BẬT" or "ĐÃ TẮT",
-            Content = IsEnabled and "Không cần giữ nữa." or "Đã trả lại như cũ.",
+            Content = IsEnabled and "Đã đưa thời gian giữ về 0." or "Đã trả lại thời gian giữ như cũ.",
             Duration = 2
         })
     end

@@ -1,0 +1,146 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+
+-- Chống chạy chồng nhiều lần nếu lỡ bấm Execute 2 lần
+if getgenv().AutoFireworkLoaded then
+    warn("Menu Auto Pháo Hoa đã được mở sẵn!")
+    return
+end
+getgenv().AutoFireworkLoaded = true
+
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "Auto Farm Pháo Hoa",
+    LoadingTitle = "Đang tải menu...",
+    LoadingSubtitle = "Delta & Arceus X",
+    ConfigurationSaving = { Enabled = false }
+})
+
+local MainTab = Window:CreateTab("Chính", 4483362458)
+
+local IsRunning = false
+local LastClickTime = 0
+local ClickCooldown = 0.5 -- Thời gian khóa chống spam bấm nút (0.5 giây)
+local OriginalHoldDurations = {}
+local PromptAddedConn = nil
+
+local TargetKeyword = "firework"
+local LoopDelay = 0.25
+
+local function setInstantPrompt(prompt, state)
+    if not prompt or not prompt:IsA("ProximityPrompt") then return end
+    if state then
+        if OriginalHoldDurations[prompt] == nil then
+            OriginalHoldDurations[prompt] = prompt.HoldDuration
+        end
+        prompt.HoldDuration = 0
+    else
+        if OriginalHoldDurations[prompt] ~= nil then
+            pcall(function()
+                prompt.HoldDuration = OriginalHoldDurations[prompt]
+            end)
+        end
+    end
+end
+
+local function toggleNoHold(state)
+    for _, desc in ipairs(Workspace:GetDescendants()) do
+        if desc:IsA("ProximityPrompt") then
+            setInstantPrompt(desc, state)
+        end
+    end
+
+    if state then
+        if PromptAddedConn then PromptAddedConn:Disconnect() end
+        PromptAddedConn = Workspace.DescendantAdded:Connect(function(desc)
+            if IsRunning and desc:IsA("ProximityPrompt") then
+                task.wait()
+                setInstantPrompt(desc, true)
+            end
+        end)
+    else
+        if PromptAddedConn then
+            PromptAddedConn:Disconnect()
+            PromptAddedConn = nil
+        end
+        for prompt, _ in pairs(OriginalHoldDurations) do
+            if not prompt or not prompt.Parent then
+                OriginalHoldDurations[prompt] = nil
+            end
+        end
+    end
+end
+
+local function isFirework(obj)
+    if not obj then return false end
+    if string.find(string.lower(obj.Name), TargetKeyword, 1, true) then
+        return true
+    end
+    if obj.Parent and string.find(string.lower(obj.Parent.Name), TargetKeyword, 1, true) then
+        return true
+    end
+    return false
+end
+
+-- 1 Nút bấm duy nhất (Bấm lần 1 = Chạy, Bấm lần 2 = Dừng, có chống spam)
+MainTab:CreateButton({
+    Name = "Bật / Tắt Auto Pháo Hoa (Đang TẮT)",
+    Callback = function()
+        local now = tick()
+        -- Chặn spam bấm liên tục dưới 0.5 giây
+        if now - LastClickTime < ClickCooldown then
+            Rayfield:Notify({
+                Title = "Thao tác quá nhanh",
+                Content = "Vui lòng đợi 0.5 giây trước khi bấm tiếp!",
+                Duration = 1.5
+            })
+            return
+        end
+        LastClickTime = now
+
+        -- Đảo trạng thái: Bấm lần 1 -> Bật (true), Bấm lần 2 -> Tắt (false)
+        IsRunning = not IsRunning
+        toggleNoHold(IsRunning)
+
+        Rayfield:Notify({
+            Title = IsRunning and "ĐÃ BẬT AUTO" or "ĐÃ DỪNG AUTO",
+            Content = IsRunning and "Không cần giữ + Tự động tương tác" or "Đã dừng và trả lại như cũ",
+            Duration = 2
+        })
+    end
+})
+
+-- Vòng lặp duy nhất chạy ngầm
+task.spawn(function()
+    while true do
+        if IsRunning then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if not IsRunning then break end
+
+                if obj:IsA("ProximityPrompt") and obj.Enabled then
+                    if isFirework(obj) or string.find(string.lower(obj.ActionText), TargetKeyword, 1, true) then
+                        if fireproximityprompt then
+                            pcall(fireproximityprompt, obj)
+                        end
+                    end
+                elseif hrp and obj:IsA("BasePart") and isFirework(obj) then
+                    if firetouchinterest then
+                        pcall(function()
+                            firetouchinterest(hrp, obj, 0)
+                            task.wait(0.03)
+                            firetouchinterest(hrp, obj, 1)
+                        end)
+                    end
+                end
+            end
+            task.wait(LoopDelay)
+        else
+            task.wait(0.2)
+        end
+    end
+end)

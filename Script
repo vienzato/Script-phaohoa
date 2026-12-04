@@ -1,122 +1,431 @@
-local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
-local LocalPlayer = Players.LocalPlayer
+local success, Rayfield = pcall(function()
+	return loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+end)
 
-if getgenv().NoHoldMenuLoaded then
-    warn("Menu đã mở sẵn!")
-    return
+if not success or not Rayfield then
+	warn("Kh\195\180ng th\225\187\131 t\225\186\163i Rayfield UI.")
+	return
 end
-getgenv().NoHoldMenuLoaded = true
-
-local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
 
 local Window = Rayfield:CreateWindow({
-    Name = "No Hold Menu",
-    LoadingTitle = "Đang tải...",
-    LoadingSubtitle = "Rayfield",
-    ConfigurationSaving = { Enabled = false }
+	Name = "KRP Hub - Full Remotes",
+	LoadingTitle = "\196\144ang T\225\186\163i...",
+	LoadingSubtitle = "\196\144\195\163 T\225\186\163i Xong",
+	ConfigurationSaving = { Enabled = false },
+	KeySystem = false,
+	DisableRayfieldPrompts = true,
+	DisableBuildWarnings = true,
 })
 
-local MainTab = Window:CreateTab("Chính", 4483362458)
+local Tab = Window:CreateTab("Ch\225\187\169c N\196\131ng", 4483362458)
 
-local IsEnabled = false
-local LastClickTime = 0
-local Cooldown = 0.5
-local OriginalHoldDurations = {}
-local Connections = {}
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LocalPlayer = Players.LocalPlayer
 
-local function setHold(prompt, enabled)
-    if not prompt or not prompt:IsA("ProximityPrompt") then return end
-
-    if enabled then
-        if OriginalHoldDurations[prompt] == nil then
-            OriginalHoldDurations[prompt] = prompt.HoldDuration
-        end
-        pcall(function()
-            prompt.HoldDuration = 0
-            prompt.MaxActivationDistance = math.max(prompt.MaxActivationDistance, 15)
-        end)
-    else
-        if OriginalHoldDurations[prompt] ~= nil then
-            pcall(function()
-                prompt.HoldDuration = OriginalHoldDurations[prompt]
-            end)
-        end
-    end
+local function notify(title, content)
+	pcall(function()
+		Rayfield:Notify({
+			Title = title,
+			Content = content,
+			Duration = 3,
+		})
+	end)
 end
 
-local function scanContainer(container, enabled)
-    if not container then return end
-    for _, desc in ipairs(container:GetDescendants()) do
-        if desc:IsA("ProximityPrompt") then
-            setHold(desc, enabled)
-        end
-    end
+local function makeBuffer(bytes)
+	local b = buffer.create(#bytes)
+	for i = 1, #bytes do
+		buffer.writeu8(b, i - 1, bytes[i])
+	end
+	return b
 end
 
-local function clearConnections()
-    for _, conn in ipairs(Connections) do
-        pcall(function()
-            conn:Disconnect()
-        end)
-    end
-    table.clear(Connections)
+local function getChildByIndex(folderName, index)
+	local folder = ReplicatedStorage:FindFirstChild(folderName)
+	if not folder then
+		return nil
+	end
+	local children = folder:GetChildren()
+	return children[index]
 end
 
-local function applyAll(enabled)
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+local function findTool(toolName)
+	local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+	if backpack then
+		if toolName and toolName ~= "" then
+			local found = backpack:FindFirstChild(toolName)
+			if found then
+				return found
+			end
+		end
+		for _, item in ipairs(backpack:GetChildren()) do
+			if item:IsA("Tool") then
+				return item
+			end
+		end
+	end
 
-    scanContainer(Workspace, enabled)
-    scanContainer(playerGui, enabled)
+	local char = LocalPlayer.Character
+	if char then
+		if toolName and toolName ~= "" then
+			local found = char:FindFirstChild(toolName)
+			if found then
+				return found
+			end
+		end
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") then
+				return item
+			end
+		end
+	end
 
-    clearConnections()
-
-    if enabled then
-        table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
-            if IsEnabled and desc:IsA("ProximityPrompt") then
-                task.wait()
-                setHold(desc, true)
-            end
-        end))
-
-        if playerGui then
-            table.insert(Connections, playerGui.DescendantAdded:Connect(function(desc)
-                if IsEnabled and desc:IsA("ProximityPrompt") then
-                    task.wait()
-                    setHold(desc, true)
-                end
-            end))
-        end
-    else
-        for prompt, _ in pairs(OriginalHoldDurations) do
-            if not prompt or not prompt.Parent then
-                OriginalHoldDurations[prompt] = nil
-            end
-        end
-    end
+	return nil
 end
 
-MainTab:CreateButton({
-    Name = "Không Cần Giữ (Bấm 1: Bật | Bấm 2: Tắt)",
-    Callback = function()
-        local now = tick()
-        if now - LastClickTime < Cooldown then
-            Rayfield:Notify({
-                Title = "Chậm lại chút",
-                Content = "Đợi 0.5s rồi bấm tiếp, tránh spam bật/tắt.",
-                Duration = 1.5
-            })
-            return
-        end
-        LastClickTime = now
+-- 1. EQUIP ITEM
+local equipType = "Equip"
+local equipItem = "BlazingApex"
+local equipShop = "Fireworks"
+local autoEquip = false
 
-        IsEnabled = not IsEnabled
-        applyAll(IsEnabled)
+local function runEquip()
+	local folder = ReplicatedStorage:FindFirstChild("Zry126zD901vgmO126LLR321wTp967")
+	local remote = folder and folder:FindFirstChild("\195\150\204\183\204\140\204\139")
+	if not remote then
+		notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y Remote Equip.")
+		return false
+	end
 
-        Rayfield:Notify({
-            Title = IsEnabled and "ĐÃ BẬT" or "ĐÃ TẮT",
-            Content = IsEnabled and "Đã đưa thời gian giữ về 0." or "Đã trả lại thời gian giữ như cũ.",
-            Duration = 2
-        })
-    end
+	local ok, err = pcall(function()
+		remote:InvokeServer({
+			Type = equipType,
+			Item = equipItem,
+			Shop = equipShop,
+		})
+	end)
+	if not ok then
+		warn("Equip error:", err)
+	end
+	return ok
+end
+
+Tab:CreateInput({
+	Name = "Equip - Type",
+	CurrentValue = equipType,
+	PlaceholderText = "Equip",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		equipType = text
+	end,
+})
+
+Tab:CreateInput({
+	Name = "Equip - Item",
+	CurrentValue = equipItem,
+	PlaceholderText = "BlazingApex",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		equipItem = text
+	end,
+})
+
+Tab:CreateInput({
+	Name = "Equip - Shop",
+	CurrentValue = equipShop,
+	PlaceholderText = "Fireworks",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		equipShop = text
+	end,
+})
+
+Tab:CreateButton({
+	Name = "Trang B\225\187\139 (1 L\225\186\167n)",
+	Callback = function()
+		if runEquip() then
+			notify("KRP Hub", "\196\144\195\163 g\225\187\173i Equip: " .. tostring(equipItem))
+		end
+	end,
+})
+
+Tab:CreateToggle({
+	Name = "T\225\187\177 \196\144\225\187\157ng Trang B\225\187\139",
+	CurrentValue = false,
+	Flag = "AutoEquipLog",
+	Callback = function(value)
+		autoEquip = value
+		if autoEquip then
+			task.spawn(function()
+				while autoEquip do
+					runEquip()
+					task.wait(1)
+				end
+			end)
+		end
+	end,
+})
+
+-- 2. PLACE TOOL
+local placeToolName = "BlazingApex"
+local useCurrentPos = true
+local autoPlace = false
+local sampleCFrame = CFrame.new(-149.00039672851562, 3.1950259208679199, 46.91961669921875)
+
+local function runPlace()
+	local remote = getChildByIndex("aznS683WF648XlO195", 9)
+	if not remote then
+		notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y Remote Place (index 9).")
+		return false
+	end
+
+	local toolObj = findTool(placeToolName)
+	if not toolObj then
+		notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y Tool trong Backpack/Character.")
+		return false
+	end
+
+	local targetCf = sampleCFrame
+	if useCurrentPos then
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			targetCf = hrp.CFrame * CFrame.new(0, 0, -4)
+		end
+	end
+
+	local ok, err = pcall(function()
+		remote:InvokeServer({
+			Type = "Place",
+			Tool = toolObj,
+			TargetFrame = targetCf,
+		})
+	end)
+	if not ok then
+		warn("Place error:", err)
+	end
+	return ok
+end
+
+Tab:CreateInput({
+	Name = "T\195\170n Tool C\225\186\167n \196\144\225\186\183t",
+	CurrentValue = placeToolName,
+	PlaceholderText = "BlazingApex / SkibidiTakeoff",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		placeToolName = text
+	end,
+})
+
+Tab:CreateToggle({
+	Name = "\196\144\225\186\183t Tr\198\176\195\155c M\225\186\183t Nh\195\162n V\225\186\173t (T\225\186\175t = T\225\187\141a \196\144\225\187\157 Log)",
+	CurrentValue = true,
+	Flag = "PlaceUseCurrentPos",
+	Callback = function(value)
+		useCurrentPos = value
+	end,
+})
+
+Tab:CreateButton({
+	Name = "\196\144\225\186\183t Tool (1 L\225\186\167n)",
+	Callback = function()
+		if runPlace() then
+			notify("KRP Hub", "\196\144\195\163 g\225\187\173i l\225\187\135nh Place.")
+		end
+	end,
+})
+
+Tab:CreateToggle({
+	Name = "T\225\187\177 \196\144\225\187\157ng \196\144\225\186\183t Tool",
+	CurrentValue = false,
+	Flag = "AutoPlaceLog",
+	Callback = function(value)
+		autoPlace = value
+		if autoPlace then
+			task.spawn(function()
+				while autoPlace do
+					runPlace()
+					task.wait(0.8)
+				end
+			end)
+		end
+	end,
+})
+
+-- 3. TELEPORT TO SPAWN
+Tab:CreateButton({
+	Name = "V\225\187\129 Spawn (TeleportToSpawn)",
+	Callback = function()
+		local links = ReplicatedStorage:FindFirstChild("__LinksRemotes")
+		local remote = links and links:FindFirstChild("TeleportToSpawn")
+		if not remote then
+			notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y TeleportToSpawn.")
+			return
+		end
+
+		local ok, err = pcall(function()
+			remote:FireServer(makeBuffer({ 3, 1, 0 }), makeBuffer({ 8 }))
+		end)
+		if ok then
+			notify("KRP Hub", "\196\144\195\163 g\225\187\173i TeleportToSpawn.")
+		else
+			warn("TeleportToSpawn error:", err)
+		end
+	end,
+})
+
+-- 4. RANDOM CHEST SYNC
+local chestId = "cc02adb5cbc849de8d019e08961666a8"
+local autoChestSync = false
+
+local function runChestSync()
+	local links = ReplicatedStorage:FindFirstChild("__LinksRemotes")
+	local remote = links and links:FindFirstChild("RandomChestSync")
+	if not remote then
+		notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y RandomChestSync.")
+		return false
+	end
+
+	local ok, err = pcall(function()
+		remote:FireServer(makeBuffer({ 1 }), chestId)
+	end)
+	if not ok then
+		warn("RandomChestSync error:", err)
+	end
+	return ok
+end
+
+Tab:CreateInput({
+	Name = "Chest ID (RandomChestSync)",
+	CurrentValue = chestId,
+	PlaceholderText = "cc02adb5cbc849de8d019e08961666a8",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		chestId = text
+	end,
+})
+
+Tab:CreateButton({
+	Name = "\196\144\225\187\147ng B\225\187\157 R\198\176\198\161ng (1 L\225\186\167n)",
+	Callback = function()
+		if runChestSync() then
+			notify("KRP Hub", "\196\144\195\163 g\225\187\173i RandomChestSync.")
+		end
+	end,
+})
+
+Tab:CreateToggle({
+	Name = "T\225\187\177 \196\144\225\187\157ng \196\144\225\187\147ng B\225\187\157 R\198\176\198\161ng",
+	CurrentValue = false,
+	Flag = "AutoChestSync",
+	Callback = function(value)
+		autoChestSync = value
+		if autoChestSync then
+			task.spawn(function()
+				while autoChestSync do
+					runChestSync()
+					task.wait(1.5)
+				end
+			end)
+		end
+	end,
+})
+
+-- 5. EXTRA REMOTES FROM DJRk650oK830QnsJ518
+local linkKey = "LinkTime"
+local linkValue = "100"
+local extraArgNumber = 10649798891
+
+Tab:CreateInput({
+	Name = "Link Key (DJRk650... [3])",
+	CurrentValue = linkKey,
+	PlaceholderText = "LinkTime",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		linkKey = text
+	end,
+})
+
+Tab:CreateInput({
+	Name = "Link Value (DJRk650... [3])",
+	CurrentValue = linkValue,
+	PlaceholderText = "100",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		linkValue = text
+	end,
+})
+
+Tab:CreateButton({
+	Name = "G\225\187\173i Link (DJRk650... [3])",
+	Callback = function()
+		local remote = getChildByIndex("DJRk650oK830QnsJ518", 3)
+		if not remote then
+			notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y child [3].")
+			return
+		end
+
+		local ok, err = pcall(function()
+			remote:FireServer(linkKey, linkValue)
+		end)
+		if ok then
+			notify("KRP Hub", "\196\144\195\163 g\225\187\173i " .. tostring(linkKey))
+		else
+			warn("Child [3] error:", err)
+		end
+	end,
+})
+
+Tab:CreateButton({
+	Name = "G\225\187\141i InvokeServer (DJRk650... [6])",
+	Callback = function()
+		local remote = getChildByIndex("DJRk650oK830QnsJ518", 6)
+		if not remote then
+			notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y child [6].")
+			return
+		end
+
+		local ok, err = pcall(function()
+			remote:InvokeServer()
+		end)
+		if ok then
+			notify("KRP Hub", "\196\144\195\163 g\225\187\141i InvokeServer [6].")
+		else
+			warn("Child [6] error:", err)
+		end
+	end,
+})
+
+Tab:CreateInput({
+	Name = "Tham S\225\187\145 S\225\187\145 (DJRk650... [13])",
+	CurrentValue = tostring(extraArgNumber),
+	PlaceholderText = "10649798891",
+	RemoveTextAfterFocusLost = false,
+	Callback = function(text)
+		local num = tonumber(text)
+		if num then
+			extraArgNumber = num
+		end
+	end,
+})
+
+Tab:CreateButton({
+	Name = "G\225\187\173i FireServer (DJRk650... [13])",
+	Callback = function()
+		local remote = getChildByIndex("DJRk650oK830QnsJ518", 13)
+		if not remote then
+			notify("L\225\187\151i", "Kh\195\180ng t\195\172m th\225\186\165y child [13].")
+			return
+		end
+
+		local ok, err = pcall(function()
+			remote:FireServer(extraArgNumber)
+		end)
+		if ok then
+			notify("KRP Hub", "\196\144\195\163 g\225\187\173i FireServer [13].")
+		else
+			warn("Child [13] error:", err)
+		end
+	end,
 })
